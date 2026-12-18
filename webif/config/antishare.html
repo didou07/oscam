@@ -1,37 +1,50 @@
 		<input name="part" type="hidden" value="antishare">
+		<input name="tab" type="hidden" value="settings">
 		<input name="as_enabled" type="hidden" value="0">
+##AS_TABS##
 		<TABLE CLASS="config">
 			<TR><TH COLSPAN="2">Anti-Share</TH></TR>
 ##AS_WARN##
-			<TR><TD><A TITLE="Master switch for the concurrent-SID check and the IP lock.">Enabled</A></TD><TD><input name="as_enabled" type="checkbox" value="1" ##AS_ENABLED_CHK##><label></label></TD></TR>
-			<TR><TD><A TITLE="Ban = block the user for the ban time. Log only = just write to the log, nobody is blocked (good for testing).">Action</A></TD><TD><select name="as_penalty"><option value="ban" ##AS_PEN_BAN##>Ban</option><option value="log" ##AS_PEN_LOG##>Log only</option></select></TD></TR>
-			<TR><TD><A TITLE="Distinct services one account may watch at the same time. 1 blocks multi-channel use.">Max SIDs</A></TD><TD><input name="as_maxstreams" class="short" type="number" min="1" max="32" step="1" value="##AS_MAXSTREAMS##"></TD></TR>
-			<TR><TD><A TITLE="Fixed ban duration after a confirmed violation.">Ban time</A></TD><TD><input name="as_bantime" class="short" type="number" min="1" max="100000" step="1" value="##AS_BANTIME##"> min</TD></TR>
-			<TR><TD><A TITLE="While a connection from one IP is in use, other IPs of the same user are refused for this long. An idle or closed connection does not block a new IP.">IP lock</A></TD><TD><input name="as_iplock" class="short" type="number" min="1" max="1440" step="1" value="##AS_IPLOCK##"> min</TD></TR>
-		</TABLE>
-
-		<TABLE CLASS="config" style="margin-top:12px">
-			<TR><TH><A TITLE="Listed users are never banned for extra SIDs. IP lock still applies. Wildcards * and ? are allowed.">Exempt Users</A></TH></TR>
-			<TR><TD style="padding:0"><TABLE class="status" style="width:100%" ID="as_users">
+			<TR><TD>Enabled</TD><TD><input name="as_enabled" type="checkbox" value="1" ##AS_ENABLED_CHK##><label></label></TD></TR>
+			<TR><TD>Action</TD><TD><select name="as_penalty"><option value="ban" ##AS_PEN_BAN##>Ban</option><option value="log" ##AS_PEN_LOG##>Log only</option></select></TD></TR>
+			<TR><TD>Max SIDs</TD><TD><input name="as_maxstreams" class="short" type="number" min="1" max="32" step="1" value="##AS_MAXSTREAMS##"></TD></TR>
+			<TR><TD>Ban time</TD><TD><input name="as_bantime" class="short" type="number" min="1" max="100000" step="1" value="##AS_BANTIME##"> min</TD></TR>
+			<TR><TD style="cursor:help" title="Preset for the Confirm, Grace and Margin fields below. Lenient: fewer false bans when users zap quickly between channels. Balanced: the default. Strict: catches real sharing faster. Changing any of the three fields switches this to Custom.">Detection</TD><TD><select id="as_preset" onchange="asPreset(this.value)" title="Lenient / Balanced / Strict fill in the three fields below. Custom means you edited them yourself."><option value="lenient">Lenient</option><option value="balanced">Balanced</option><option value="strict">Strict</option><option value="custom">Custom</option></select></TD></TR>
+			<TR><TD style="cursor:help" title="How many successful ECM answers a channel needs before it counts as really being watched. Higher: a quick zap through several channels is ignored more easily. Lower: reacts faster. Range 2-10.">Confirm</TD><TD><input name="as_confirm" class="short" type="number" min="2" max="10" step="1" value="##AS_CONFIRM##" oninput="asSync()" title="Successful ECM answers needed to count a channel as watched (2-10)."> ECMs</TD></TR>
+			<TR><TD style="cursor:help" title="How long a channel the user just left still counts as active. Lower: zapping is forgiven sooner, fewer false bans. Higher: stricter. Range 0-30000 ms.">Grace</TD><TD><input name="as_grace" class="short" type="number" min="0" max="30000" step="100" value="##AS_GRACE##" oninput="asSync()" title="Extra time an old channel stays active after leaving it (0-30000 ms)."> ms</TD></TR>
+			<TR><TD style="cursor:help" title="How long two channels must overlap before it is counted as watching two at once. Higher: fewer false bans. Lower: stricter. It can never exceed half of the learned ECM interval of the channel. Range 0-30000 ms.">Margin</TD><TD><input name="as_margin" class="short" type="number" min="0" max="30000" step="100" value="##AS_MARGIN##" oninput="asSync()" title="Minimum overlap between two channels to count as two at once (0-30000 ms)."> ms</TD></TR>
+			<TR><TH COLSPAN="2">Exempt users</TH></TR>
+			<TR><TD COLSPAN="2" style="padding:0"><TABLE class="status" style="width:100%" ID="as_users">
 ##AS_EXEDIT##
 			</TABLE></TD></TR>
-			<TR><TD><input type="button" value="Add user" onclick="asAdd()"></TD></TR>
+			<TR><TD COLSPAN="2"><input type="button" style="width:auto" value="Add user" onclick="asAdd()"></TD></TR>
+			<TR><TH COLSPAN="2">Telegram</TH></TR>
+			<TR><TD>Bot token</TD><TD><input name="as_tg_token" type="text" autocomplete="off" maxlength="60" value="##AS_TG_TOKEN##"></TD></TR>
+			<TR><TD>Chat ID</TD><TD><input name="as_tg_chat" type="text" maxlength="38" value="##AS_TG_CHAT##"></TD></TR>
+			<TR><TD>Interval</TD><TD><input name="as_tg_interval" class="short" type="number" min="10" max="3600" step="1" value="##AS_TG_INTERVAL##"> s</TD></TR>
+			<TR><TD>Last result</TD><TD>##AS_TG_STATUS##</TD></TR>
+			<TR><TD COLSPAN="2"><input type="submit" style="width:auto" name="as_tgtest" value="Save and test Telegram"></TD></TR>
 		</TABLE>
 		<script type="text/javascript">
 			function asAdd() {
 				var t = document.getElementById('as_users'), r = t.insertRow(-1), c = r.insertCell(0), d = r.insertCell(1);
-				c.innerHTML = '<input name="xn" maxlength="63" value="" placeholder="username">';
+				c.innerHTML = '<input name="xn" maxlength="63" value="">';
 				d.style.width = '1%';
 				d.innerHTML = '<input type="button" value="Remove" onclick="asDel(this)">';
 				c.firstChild.focus();
 			}
 			function asDel(b) { var r = b.parentNode.parentNode; r.parentNode.removeChild(r); }
+			var asP = { lenient: [3, 500, 6000], balanced: [2, 2000, 4000], strict: [2, 3000, 2000] };
+			function asF(n) { return document.getElementsByName(n)[0]; }
+			function asPreset(k) {
+				var p = asP[k];
+				if(!p) return;
+				asF('as_confirm').value = p[0]; asF('as_grace').value = p[1]; asF('as_margin').value = p[2];
+			}
+			function asSync() {
+				var v = [+asF('as_confirm').value, +asF('as_grace').value, +asF('as_margin').value], k = 'custom', n;
+				for(n in asP) if(asP[n][0] == v[0] && asP[n][1] == v[1] && asP[n][2] == v[2]) k = n;
+				document.getElementById('as_preset').value = k;
+			}
+			asSync();
 		</script>
-
-		<TABLE CLASS="config" style="margin-top:12px">
-			<TR><TH COLSPAN="2">Live Status</TH></TR>
-			<TR><TD COLSPAN="2" style="padding:0"><TABLE class="status" style="width:100%">
-				<TR><TH>User</TH><TH TITLE="Distinct services active right now">SIDs</TH><TH>State</TH></TR>
-##AS_ACCTROWS##
-			</TABLE></TD></TR>
-		</TABLE>

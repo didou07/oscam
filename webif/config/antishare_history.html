@@ -1,0 +1,15 @@
+		<input name="part" type="hidden" value="antishare">
+		<input name="tab" type="hidden" value="history">
+##AS_TABS##
+		<DIV CLASS="logmenu">
+			<input id="hf_user" type="text" maxlength="63" value="##AS_HUSER##" placeholder="User" onkeydown="if(event.keyCode==13){asHf();return false;}">
+			<input type="button" value="Filter" onclick="asHf()">
+			<input type="button" value="Clear" onclick="location.href='config.html?part=antishare&amp;tab=history&amp;hclear=1';">
+		</DIV><BR>
+		<TABLE CLASS="config" style="width:90%;max-width:960px">
+			<TR><TH>Time</TH><TH>User</TH><TH>Event</TH><TH>IP</TH><TH>Reason</TH></TR>
+##AS_HISTROWS##
+		</TABLE>
+		<script type="text/javascript">
+			function asHf() { location.href = 'config.html?part=antishare&tab=history&huser=' + encodeURIComponent(document.getElementById('hf_user').value); }
+		</script>

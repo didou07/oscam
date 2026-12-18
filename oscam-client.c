@@ -499,11 +499,6 @@ int32_t cs_auth_client(struct s_client *client, struct s_auth *account, const ch
 					client->c35_sleepsend = account->c35_sleepsend;
 					caidtab_clone(&account->ctab, &client->ctab);
 
-					if(!as_client_login(client))
-					{
-						rc = 1; /* Anti-Share IP owner lock rejected this different source IP. */
-						break;
-					}
 					if(account->uniq)
 					{
 						cs_fake_client(client, account->usr, account->uniq, client->ip);

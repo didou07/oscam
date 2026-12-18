@@ -68,7 +68,7 @@ void as_conf_defaults(as_conf *c)
 	c->alive_grace_ms = 2000;
 	c->overlap_margin_ms = 4000;
 	c->def_streams = 1;
-	c->ban_base_sec = 600;
+	c->ban_base_sec = 60;
 	c->confirm_periods = 2;               /* ECMs that confirm a service visit */
 	c->min_samples = 3;                   /* gaps needed before the learned cadence is trusted */
 }
@@ -604,7 +604,8 @@ int as_core_snapshot_accounts(as_core *s, const as_conf *c, int64_t now, as_acct
 	for(i = 0; i < AS_ACCT_TABLE && n < max; i++)
 	{
 		as_acct *a = &s->acct[i];
-		if(!a->used || now < a->last_seen_ms || now - a->last_seen_ms > 10LL * 60 * 1000) continue;
+		if(!a->used) continue;
+		if((now < a->last_seen_ms || now - a->last_seen_ms > 10LL * 60 * 1000) && a->ban_until_ms <= now) continue;   /* idle, and not banned */
 		as_acct_row *r = &rows[n++];
 		memset(r, 0, sizeof(*r));
 		snprintf(r->usr, sizeof(r->usr), "%s", a->usr);

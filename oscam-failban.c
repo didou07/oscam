@@ -32,8 +32,18 @@ static int32_t cs_check_v(IN_ADDR_T ip, int32_t port, int32_t add, char *info, i
 {
 	int32_t result = 0;
 
+	/* Anti-Share bans (timed entries added with acosc_penalty_duration > 0) work on their own:
+	 * they need neither failbantime nor anti-cascading. Without those two, only such entries are
+	 * added, and lookups run only while the list holds something. */
 	if(!(cfg.failbantime || acosc_enabled()))
-		return 0;
+	{
+		if(add)
+		{
+			if(acosc_penalty_duration <= 0) return 0;
+		}
+		else if(!cfg.v_list || !ll_count(cfg.v_list))
+			return 0;
+	}
 
 	pthread_mutex_lock(&failban_lock);
 	if(!cfg.v_list)

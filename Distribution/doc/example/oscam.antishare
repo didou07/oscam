@@ -11,12 +11,10 @@
 # - Nothing is remembered: after a ban ends, or after a restart, the account
 #   starts fresh.
 #
-# IP ownership:
-# - The first authenticated source IP owns the account for iplock minutes.
-# - Another IP is rejected during the lock; it does not disconnect the owner.
-# - After the lock expires, the next different IP can take ownership and
-#   sessions from the previous IP are disconnected.
-# - Changing IP does not end an account ban.
+# The source IP is not checked: only concurrent services (SIDs) decide.
+#
+# Anti-Share bans are independent: they work without failbantime and without anti-cascading.
+# (failbantime / anti-cascading in oscam.conf keep their own, separate meaning.)
 #
 # ECM timing is learned automatically. There is no Default ECM Interval or
 # Reader timing setting. The internal warm-up value is not user-configurable.
@@ -27,8 +25,25 @@
 enabled       = 1
 maxsids       = 1
 penalty       = ban        # ban | log (log only: report, never block)
-bantime       = 10
-iplock        = 5
+bantime       = 1
+
+# Channel-switching tolerance (WebIF: Settings -> Detection / Confirm / Grace / Margin).
+# Presets:  Lenient  confirm=3 grace=500  margin=6000   fewer false bans when zapping
+#           Balanced confirm=2 grace=2000 margin=4000   default
+#           Strict   confirm=2 grace=3000 margin=2000   catches sharing faster
+# confirm = 2..10      successful ECM answers needed before a channel counts as watched
+# grace   = 0..30000   ms an old channel still counts as active after the user left it
+# margin  = 0..30000   ms two channels must overlap to count as two at once
+#                      (never more than half of the learned ECM interval)
+confirm       = 2
+grace         = 2000
+margin        = 4000
+
+# Telegram (needs 'curl' on the server). Leave tg_token empty to disable.
+# Only Anti-Share BANS are sent (grouped into one message per tg_interval).
+#tg_token     = 123456:ABC...
+#tg_chat      = 123456789
+#tg_interval  = 60         # minimum seconds between messages (digest)
 
 
 

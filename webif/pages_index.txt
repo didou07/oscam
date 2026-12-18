@@ -52,6 +52,8 @@ CACHEEXAIOTABLEROWSTATS       cacheexaio/cacheex_tablerow_stats.html            
 
 CONFIGANTICASC                config/anticasc.html                                        CS_ANTICASC
 CONFIGANTISHARE               config/antishare.html                                       CS_ANTICASC
+CONFIGANTISHAREHISTORY        config/antishare_history.html                               CS_ANTICASC
+CONFIGANTISHAREUSERS          config/antishare_users.html                                 CS_ANTICASC
 CONFIGCACHE                   config/cache.html
 CONFIGCACHEAIO                config/cacheaio.html                                        CS_CACHEEX_AIO
 CONFIGCACHEEXCSP              config/cache_cacheexcsp.html                                CS_CACHEEX

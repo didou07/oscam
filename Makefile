@@ -367,6 +367,7 @@ SRC-$(CONFIG_LIB_MINILZO) += minilzo/minilzo.c
 SRC-$(CONFIG_CS_ANTICASC) += module-anticasc.c
 SRC-$(CONFIG_CS_ANTICASC) += module-antishare.c
 SRC-$(CONFIG_CS_ANTICASC) += oscam-antishare-core.c
+SRC-$(CONFIG_CS_ANTICASC) += oscam-antishare-hist.c
 SRC-$(CONFIG_CS_CACHEEX) += module-cacheex.c
 SRC-$(CONFIG_MODULE_CAMD33) += module-camd33.c
 SRC-$(CONFIG_CS_CACHEEX) += module-camd35-cacheex.c
