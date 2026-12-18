@@ -876,6 +876,7 @@ typedef struct v_ban								// Failban listmember
 	int32_t			v_port;
 	struct timeb	v_time;
 	bool			acosc_entry;
+	bool			user_ban;						// Anti-Share account ban: listed here, never blocks the IP
 	int32_t			acosc_penalty_dur;
 	char			*info;
 } V_BAN;

@@ -552,8 +552,8 @@ as_result as_core_ecm_ok(as_core *s, const as_conf *c, const char *usr,
 	}
 	else { r.period_ms = c->default_period_ms; }
 
-	if(lim_streams > 0 && streams > lim_streams) reason_add(&r, "%d active SIDs (allowed %d); ", streams, lim_streams);
-	if(r.shared_cw) reason_add_text(&r, "CW also observed on another IP (diagnostic only); ");
+	if(lim_streams > 0 && streams > lim_streams) reason_add(&r, "%d services (max %d)", streams, lim_streams);
+	if(r.shared_cw) reason_add_text(&r, r.reason[0] ? ", shared key" : "shared key");
 	if(r.exempt) return r;
 
 	int action = AS_ACT_NONE;
@@ -563,7 +563,6 @@ as_result as_core_ecm_ok(as_core *s, const as_conf *c, const char *usr,
 		if(c->max_action <= AS_ACT_LOG)
 		{
 			/* Log-only mode: report the violation, never block. */
-			reason_add(&r, "confirmed concurrent SIDs %d (allowed %d); log only; ", streams, lim_streams);
 			action = AS_ACT_LOG;
 		}
 		else
@@ -574,7 +573,6 @@ as_result as_core_ecm_ok(as_core *s, const as_conf *c, const char *usr,
 				a->ban_until_ms = now + sec * 1000;
 				r.ban_sec = (int)sec;
 				r.level_changed = 1;
-				reason_add(&r, "confirmed concurrent SIDs %d (allowed %d); immediate ban; ", streams, lim_streams);
 			}
 			else r.ban_sec = (int)((a->ban_until_ms - now + 999) / 1000);
 			action = AS_ACT_BAN;

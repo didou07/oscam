@@ -9307,6 +9307,7 @@ static char *send_oscam_failban(struct templatevars * vars, struct uriparams * p
 
 	if(!apicall) { setActiveMenu(vars, MNU_FAILBAN); }
 
+	cs_failban_purge();   /* drop bans whose time is over before listing */
 	cs_failban_lock();
 	LL_ITER itr = ll_iter_create(cfg.v_list);
 
@@ -9324,11 +9325,13 @@ static char *send_oscam_failban(struct templatevars * vars, struct uriparams * p
 		}
 		else
 		{
-			//we have a single IP
+			//we have a single entry: the IP, and the user name when several accounts share the IP
+			const char *del_user = getParam(params, "intuser");
 			cs_inet_addr(getParam(params, "intip"), &ip2delete);
 			while((v_ban_entry = ll_iter_next(&itr)))
 			{
-				if(IP_EQUAL(v_ban_entry->v_ip, ip2delete))
+				if(IP_EQUAL(v_ban_entry->v_ip, ip2delete) &&
+				   (!del_user[0] || (v_ban_entry->info ? !strcmp(v_ban_entry->info, del_user) : !strcmp(del_user, "unknown"))))
 				{
 					as_unban(v_ban_entry->info);
 					NULLFREE(v_ban_entry->info);

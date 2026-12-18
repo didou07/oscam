@@ -1,12 +1,13 @@
 		<input name="part" type="hidden" value="antishare">
 		<input name="tab" type="hidden" value="history">
 ##AS_TABS##
-		<DIV CLASS="logmenu">
+		<style type="text/css">table.ascenter { margin-left:auto; margin-right:auto; } table.ascenter th, table.ascenter td { text-align:center; } .asfilter { text-align:center; }</style>
+		<DIV CLASS="logmenu asfilter">
 			<input id="hf_user" type="text" maxlength="63" value="##AS_HUSER##" placeholder="User" onkeydown="if(event.keyCode==13){asHf();return false;}">
 			<input type="button" value="Filter" onclick="asHf()">
 			<input type="button" value="Clear" onclick="location.href='config.html?part=antishare&amp;tab=history&amp;hclear=1';">
 		</DIV><BR>
-		<TABLE CLASS="config" style="width:90%;max-width:960px">
+		<TABLE CLASS="config ascenter" style="width:90%;max-width:960px">
 			<TR><TH>Time</TH><TH>User</TH><TH>Event</TH><TH>IP</TH><TH>Reason</TH></TR>
 ##AS_HISTROWS##
 		</TABLE>

@@ -53,7 +53,7 @@ extern int32_t exit_oscam;
 #define AS_CFG_FILE    "oscam.antishare"
 #define AS_OLD_STATE_FILE "oscam.antishare.state"   /* no longer used; deleted at start */
 #define AS_TEXT_MAX    24000
-enum { TGE_BAN = 1, TGE_UNBAN = 2, TGE_FLAP = 4, TGE_SWITCH = 8, TGE_REJECT = 16 };
+enum { TGE_BAN = 1 };
 #define AS_TG_TOKEN_LEN  64
 #define AS_TG_CHAT_LEN   40
 
@@ -73,7 +73,6 @@ static as_cfg         *g_cfg;
 static pthread_mutex_t g_lock;
 static int             g_ready;
 
-static const char *const level_name[] = { "OK", "WARNING", "BAN" };
 
 /* ----------------------------------------------------------------------------- helpers */
 
@@ -107,8 +106,10 @@ static void warn_add(char *warn, size_t wsz, int ln, const char *msg, const char
 {
 	size_t l = strlen(warn);
 	if(l + 8 >= wsz) { return; }
-	if(ln > 0) { snprintf(warn + l, wsz - l, "line %d: %s '%s'\n", ln, msg, what); }
-	else       { snprintf(warn + l, wsz - l, "%s '%s'\n", msg, what); }
+	if(ln > 0 && what[0]) { snprintf(warn + l, wsz - l, "line %d: %s: %s\n", ln, msg, what); }
+	else if(ln > 0)       { snprintf(warn + l, wsz - l, "line %d: %s\n", ln, msg); }
+	else if(what[0])      { snprintf(warn + l, wsz - l, "%s: %s\n", msg, what); }
+	else                  { snprintf(warn + l, wsz - l, "%s\n", msg); }
 }
 
 /* ----------------------------------------------------------------------------- parser */
@@ -132,7 +133,7 @@ static int blk_flush(as_cfg *g, blk *b, char *warn, size_t wsz, int show_lines)
 {
 	int lnr = show_lines ? b->ln : 0;
 	if(b->kind != SEC_ACCOUNT) return 0; /* legacy reader/channel/group sections are ignored */
-	if(!b->user[0]) { warn_add(warn, wsz, lnr, "[account] needs user", ""); return 1; }
+	if(!b->user[0]) { warn_add(warn, wsz, lnr, "[account] needs a user", ""); return 1; }
 	if(g->c.nprof >= AS_MAX_PROFILES) { warn_add(warn, wsz, lnr, "too many [account] sections", ""); return 1; }
 	as_profile *p = &g->c.prof[g->c.nprof++];
 	memset(p, 0, sizeof(*p));
@@ -148,7 +149,7 @@ static int blk_option(blk *b, const char *key, const char *val, char *warn, size
 	if(!strcmp(key, "enabled"))            /* rule on/off: enabled = 0 keeps the rule but disables it */
 	{
 		if(!parse_num(val, &v) || (v != 0 && v != 1))
-			{ warn_add(warn, wsz, lnr, "enabled must be 0 or 1, not", val); (*errors)++; }
+			{ warn_add(warn, wsz, lnr, "enabled must be 0 or 1", val); (*errors)++; }
 		else b->off = !(int)v;
 		return 1;
 	}
@@ -158,7 +159,7 @@ static int blk_option(blk *b, const char *key, const char *val, char *warn, size
 		/* Legacy per-account IP caps are accepted but no longer enforced.
 		 * The source IP is not checked by Anti-Share. */
 		if(!parse_num(val, &v) || v < 0 || v > 32)
-		{ warn_add(warn, wsz, lnr, "legacy maxips must be a number 0..32, not", val); (*errors)++; }
+		{ warn_add(warn, wsz, lnr, "maxips must be a number 0-32", val); (*errors)++; }
 		return 1;
 	}
 	if(!strcmp(key, "maxsids") || !strcmp(key, "maxstreams") || !strcmp(key, "sids") || !strcmp(key, "exempt"))
@@ -167,7 +168,7 @@ static int blk_option(blk *b, const char *key, const char *val, char *warn, size
 		int isex = !strcmp(key, "exempt");
 		if(!ok || (isex ? (v != 0 && v != 1) : (v < 1 || v > 32)))
 		{
-			warn_add(warn, wsz, lnr, isex ? "exempt must be 0 or 1, not" : "maxsids must be a number 1..32; use exempt=1 to bypass the guard, not", val);
+			warn_add(warn, wsz, lnr, isex ? "exempt must be 0 or 1" : "maxsids must be a number 1-32 (use exempt=1 to skip the check)", val);
 			(*errors)++;
 			return 1;
 		}
@@ -230,7 +231,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 		int lnr;
 		ln++;
 		lnr = show_lines ? ln : 0;
-		if(strlen(line) >= sizeof(buf)) { warn_add(warn, wsz, lnr, "line too long", "maximum 510 characters"); errors++; continue; }
+		if(strlen(line) >= sizeof(buf)) { warn_add(warn, wsz, lnr, "line too long (max 510 characters)", ""); errors++; continue; }
 		cs_strncpy(buf, line, sizeof(buf));
 		{ char *hash = strchr(buf, '#'); if(hash) *hash = 0; }
 		trim(buf);
@@ -248,14 +249,14 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 			else if(!strcasecmp(buf + 1, "channel")) sec = SEC_CHANNEL;
 			else if(!strcasecmp(buf + 1, "account")) sec = SEC_ACCOUNT;
 			else if(!strcasecmp(buf + 1, "group"))   sec = SEC_GROUP;
-			else { warn_add(warn, wsz, lnr, "unknown section (use antishare or account):", buf + 1); errors++; sec = SEC_NONE; }
+			else { warn_add(warn, wsz, lnr, "unknown section (use antishare or account)", buf + 1); errors++; sec = SEC_NONE; }
 			blk_reset(&b, sec, ln);
 			continue;
 		}
 
 		char *eq = strchr(buf, '=');
 		char *key, *val;
-		if(!eq) { warn_add(warn, wsz, lnr, "expected key = value:", buf); errors++; continue; }
+		if(!eq) { warn_add(warn, wsz, lnr, "expected key = value", buf); errors++; continue; }
 		*eq = 0;
 		key = buf; val = eq + 1;
 		trim(key); trim(val);
@@ -276,7 +277,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 			for(tok = strtok_r(NULL, " \t", &sv); tok; tok = strtok_r(NULL, " \t", &sv))
 			{
 				char *e2 = strchr(tok, '=');
-				if(!e2) { warn_add(warn, wsz, lnr, "expected option=value:", tok); errors++; break; }
+				if(!e2) { warn_add(warn, wsz, lnr, "expected option=value", tok); errors++; break; }
 				*e2++ = 0;
 				if(!blk_option(&lb, tok, e2, warn, wsz, lnr, &errors)) { warn_add(warn, wsz, lnr, "unknown option", tok); errors++; break; }
 			}
@@ -289,7 +290,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 		{
 			if(!strcmp(key, "user")) cs_strncpy(b.user, val, sizeof(b.user));
 			else if(blk_option(&b, key, val, warn, wsz, lnr, &errors)) { }
-			else { warn_add(warn, wsz, lnr, "unknown setting in [account]:", key); errors++; }
+			else { warn_add(warn, wsz, lnr, "unknown account setting", key); errors++; }
 			continue;
 		}
 
@@ -298,7 +299,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 		{
 			if(!strcasecmp(val, "log")) g->c.max_action = AS_ACT_LOG;
 			else if(!strcasecmp(val, "ban") || !strcasecmp(val, "delay") || !strcasecmp(val, "fake")) g->c.max_action = AS_ACT_BAN;   /* delay/fake of old files = ban */
-			else { warn_add(warn, wsz, lnr, "penalty must be log or ban, not", val); errors++; }
+			else { warn_add(warn, wsz, lnr, "penalty must be log or ban", val); errors++; }
 		}
 		else if(!strcmp(key, "iplockmode") || !strcmp(key, "iplock_mode") || !strcmp(key, "iplock") || !strcmp(key, "ip_lock_minutes") ||
 		        !strcmp(key, "historydays") || !strcmp(key, "history_days") || !strcmp(key, "flapcount") || !strcmp(key, "flap_count") || !strcmp(key, "flapwindow") || !strcmp(key, "flap_window") || !strcmp(key, "flapban"))
@@ -313,7 +314,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 				unsigned char c = (unsigned char)val[i];
 				if(!(isalnum(c) || c == '_' || c == '-' || (istok && c == ':') || (!istok && c == '@'))) bad = 1;
 			}
-			if(bad) { warn_add(warn, wsz, lnr, istok ? "tg_token has invalid characters or is too long:" : "tg_chat has invalid characters or is too long:", istok ? "(hidden)" : val); errors++; }
+			if(bad) { warn_add(warn, wsz, lnr, istok ? "tg_token is invalid or too long" : "tg_chat is invalid or too long", istok ? "" : val); errors++; }
 			else cs_strncpy(istok ? g->tg_token : g->tg_chat, val, istok ? AS_TG_TOKEN_LEN : AS_TG_CHAT_LEN);
 		}
 		else if(!strcmp(key, "tg_events")) { /* obsolete: Telegram sends bans only; old files are accepted */ }
@@ -344,7 +345,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 				if(!parse_num(val, &v) || v < k->lo || v > k->hi)
 				{
 					char msg[80];
-					snprintf(msg, sizeof(msg), "%s must be a number %g..%g, not", k->name, k->lo, k->hi);
+					snprintf(msg, sizeof(msg), "%s must be a number %g-%g", k->name, k->lo, k->hi);
 					warn_add(warn, wsz, lnr, msg, val); errors++;
 				}
 				else
@@ -357,7 +358,7 @@ static int cfg_parse(const char *text, as_cfg *g, char *warn, size_t wsz, int sh
 	errors += blk_flush(g, &b, warn, wsz, show_lines);
 	free(copy);
 	if(g->c.min_period_ms >= g->c.max_period_ms)
-		{ warn_add(warn, wsz, 0, "minecmtime must be less than maxecmtime", "ecm time range"); errors++; }
+		{ warn_add(warn, wsz, 0, "minecmtime must be less than maxecmtime", ""); errors++; }
 	/* Timing is automatic. Keep a 10-second internal warm-up fallback only. */
 	g->c.default_period_ms = 10000;
 	/* The Anti-Share policy uses one authoritative signal: confirmed concurrent SIDs. */
@@ -409,7 +410,7 @@ static int write_text_file(const char *path, const char *text)
 /* ----------------------------------------------------------------------------- events, Telegram */
 
 
-static const char *const type_label[AH_TYPE_MAX] = { "", "BAN", "Back to normal", "Unban", "Would ban" };
+static const char *const type_label[AH_TYPE_MAX] = { "", "Ban", "Normal", "Unban", "Warning" };
 
 typedef struct { int events, interval, qfrom, qto; char token[AS_TG_TOKEN_LEN], chat[AS_TG_CHAT_LEN]; } nconf_t;
 static nconf_t         nconf;
@@ -490,6 +491,29 @@ static void notify_line(int evbit, int sev, int force, const char *fmt, ...)
 	pthread_mutex_unlock(&n_lock);
 }
 
+/* One ban as a small card for Telegram: one fact per line, with icons. */
+static void notify_ban(const char *usr, const char *ip, int minutes, const char *reason)
+{
+	char block[420], hm[16];
+	size_t l;
+	pthread_mutex_lock(&n_lock);
+	if(!(nconf.events & TGE_BAN) || !nconf.token[0] || !nconf.chat[0])
+		{ pthread_mutex_unlock(&n_lock); return; }
+	fmt_time(time(NULL), 0, hm, sizeof(hm));
+	snprintf(block, sizeof(block),
+	         "\xF0\x9F\x9A\xAB Ban\n"
+	         "\xF0\x9F\x95\x92 Time: %s\n"
+	         "\xF0\x9F\x91\xA4 User: %s\n"
+	         "\xF0\x9F\x8C\x90 IP: %s\n"
+	         "\xE2\x8F\xB1 Ban time: %d min\n"
+	         "\xF0\x9F\x93\xBA Reason: %s\n\n",
+	         hm, usr, ip, minutes, reason);
+	l = strlen(n_buf);
+	if(l + strlen(block) + 2 < sizeof(n_buf)) { snprintf(n_buf + l, sizeof(n_buf) - l, "%s", block); }
+	else n_dropped++;
+	pthread_mutex_unlock(&n_lock);
+}
+
 /* returns the HTTP status (200 = sent), 0 = curl could not run, -1 = internal error */
 static int tg_send(const char *token, const char *chat, const char *text)
 {
@@ -538,6 +562,7 @@ static int tg_send(const char *token, const char *chat, const char *text)
 	if(waitpid(pid, &status, 0) < 0) status = 0;
 	if(WIFEXITED(status) && WEXITSTATUS(status) == 127) return 0;
 	code = atoi(resp);
+	if(code == 0) return -3;   /* curl ran but got no HTTP answer: no connection */
 	return code;
 #endif
 }
@@ -555,8 +580,8 @@ static void notify_pump(time_t now)
 		return;
 	}
 	dropped = n_dropped; forced = n_force;
-	snprintf(text, sizeof(text), "%s\n%s", "OSCam Anti-Share", n_buf);
-	if(dropped) { size_t l = strlen(text); snprintf(text + l, sizeof(text) - l, "(+%d more events, see History)\n", dropped); }
+	snprintf(text, sizeof(text), "%s\n\n%s", "\xF0\x9F\x9B\xA1 OSCam Anti-Share", n_buf);
+	if(dropped) { size_t l = strlen(text); snprintf(text + l, sizeof(text) - l, "(+%d more, see History)\n", dropped); }
 	cs_strncpy(token, nconf.token, sizeof(token));
 	cs_strncpy(chat, nconf.chat, sizeof(chat));
 	n_buf[0] = 0; n_dropped = 0; n_force = 0; n_last_send = now;
@@ -565,11 +590,12 @@ static void notify_pump(time_t now)
 	code = tg_send(token, chat, text);
 	fmt_time(now, 1, hm, sizeof(hm));
 	pthread_mutex_lock(&n_lock);
-	if(code == 200) snprintf(n_status, sizeof(n_status), "%s: sent OK%s", hm, forced ? " (test)" : "");
-	else if(code == 0) snprintf(n_status, sizeof(n_status), "%s: FAILED - 'curl' not found or cannot run on this system", hm);
-	else snprintf(n_status, sizeof(n_status), "%s: FAILED (HTTP %d) - check token / chat id / internet access", hm, code);
+	if(code == 200) snprintf(n_status, sizeof(n_status), "%s: sent%s", hm, forced ? " (test)" : "");
+	else if(code == 0) snprintf(n_status, sizeof(n_status), "%s: failed, curl not found", hm);
+	else if(code == -3) snprintf(n_status, sizeof(n_status), "%s: failed, cannot reach Telegram (check internet)", hm);
+	else snprintf(n_status, sizeof(n_status), "%s: failed (HTTP %d), check token, chat id and internet", hm, code);
 	pthread_mutex_unlock(&n_lock);
-	if(code != 200) cs_log("antishare: Telegram message not delivered (result %d)", code);
+	if(code != 200) cs_log("antishare: Telegram not delivered (%s)", code == -3 ? "no connection" : code == 0 ? "curl not found" : code == 401 ? "bad bot token" : code == 400 ? "bad chat id" : "HTTP error");
 }
 
 /* ---- housekeeping thread: sends the Telegram digest ---- */
@@ -581,6 +607,7 @@ static void *as_housekeeping(void *UNUSED(arg))
 		time_t now;
 		cs_sleepms(2000);
 		now = time(NULL);
+		cs_failban_purge();
 		notify_pump(now);
 	}
 	return NULL;
@@ -613,8 +640,8 @@ static void log_summary(void)
 {
 	int i, exempt = 0;
 	for(i = 0; i < g_cfg->c.nprof && i < AS_MAX_PROFILES; i++) if(g_cfg->c.prof[i].exempt) exempt++;
-	cs_log("antishare %s (%s): concurrent-SID guard=%d | ban=%d min | telegram=%s | %d exempt account(s)",
-	       g_cfg->c.enabled ? "ON" : "OFF", g_cfg->c.max_action < AS_ACT_BAN ? "log only" : "ban", g_cfg->c.def_streams, g_cfg->ban_minutes,
+	cs_log("antishare %s: %s, max %d services, ban %d min, telegram %s, %d exempt",
+	       g_cfg->c.enabled ? "on" : "off", g_cfg->c.max_action < AS_ACT_BAN ? "log only" : "ban mode", g_cfg->c.def_streams, g_cfg->ban_minutes,
 	       (g_cfg->tg_token[0] && g_cfg->tg_chat[0]) ? "on" : "off", exempt);
 }
 
@@ -635,7 +662,7 @@ void as_init(void)
 			int e = cfg_parse(text, tmp, warn, sizeof(warn), 1);
 			*g_cfg = *tmp;
 			free(tmp);
-			if(e) { cs_log("antishare: %d problem(s) in %s (those lines are ignored):\n%s", e, AS_CFG_FILE, warn); }
+			if(e) { cs_log("antishare: %s has %d problem(s), those lines are ignored:\n%s", AS_CFG_FILE, e, warn); }
 		}
 	}
 	free(text);
@@ -661,8 +688,9 @@ void as_unban(const char *usr)
 	SAFE_MUTEX_LOCK(&g_lock);
 	as_core_unban(g_core, usr);
 	SAFE_MUTEX_UNLOCK(&g_lock);
-	ev_add(AH_UNBAN, AH_SEV_INFO, usr, "", "", 0, "admin", "ban cleared by the operator (WebIF)");
-	notify_line(0, AH_SEV_INFO, 0, "UNBAN '%s' (cleared by the operator)", usr);
+	cs_log("antishare: UNBAN %s by admin", usr);
+	ev_add(AH_UNBAN, AH_SEV_INFO, usr, "", "", 0, "admin", "unbanned by admin");
+	notify_line(0, AH_SEV_INFO, 0, "UNBAN %s by admin", usr);
 }
 
 /* ----------------------------------------------------------------------------- the hook */
@@ -710,33 +738,29 @@ void as_chk(struct s_client *cl, ECM_REQUEST *er)
 		cs_strncpy(ipstr, cs_inet_ntoa(cl->ip), sizeof(ipstr));
 		if(r.action == AS_ACT_NONE)
 		{
-			cs_log("antishare: user '%s' is back to normal", usr);
-			ev_add(AH_BACK_OK, AH_SEV_INFO, usr, "", ipstr, 0, "system", "account is back to normal");
+			cs_log("antishare: %s is back to normal", usr);
+			ev_add(AH_BACK_OK, AH_SEV_INFO, usr, "", ipstr, 0, "system", "back to normal");
 		}
 		else
 		{
 			if(r.action == AS_ACT_BAN)
 			{
 				ev_add(AH_BAN, AH_SEV_BAN, usr, "", ipstr, r.ban_sec, "system", "%s", r.reason);
-				notify_line(TGE_BAN, AH_SEV_BAN, 0, "BAN '%s' (IP %s) for %d min: %s", usr, ipstr, (r.ban_sec + 59) / 60, r.reason);
+				notify_ban(usr, ipstr, (r.ban_sec + 59) / 60, r.reason);
+				cs_log("antishare: BAN %s from %s for %d min: %s", usr, ipstr, (r.ban_sec + 59) / 60, r.reason);
 			}
 			else
 			{
-				ev_add(AH_WOULD_BAN, AH_SEV_WARN, usr, "", ipstr, 0, "system", "log only, nobody blocked: %s", r.reason);
-				notify_line(0, AH_SEV_WARN, 0, "WOULD BAN '%s' (IP %s), log-only mode: %s", usr, ipstr, r.reason);
+				ev_add(AH_WOULD_BAN, AH_SEV_WARN, usr, "", ipstr, 0, "system", "log only: %s", r.reason);
+				notify_line(0, AH_SEV_WARN, 0, "WARNING %s from %s: %s (log only)", usr, ipstr, r.reason);
+				cs_log("antishare: WARNING %s from %s: %s (log only)", usr, ipstr, r.reason);
 			}
-			const char *src = r.period_src == 1 ? "auto-learned" :
-			                   r.period_src == 4 ? "adaptive estimate" : "internal warm-up";
-			cs_log("antishare: user '%s' ip %s -> %s | %s | timing %.1fs (%s)%s",
-			       usr, cs_inet_ntoa(cl->ip), level_name[r.action], r.reason,
-			       r.period_ms / 1000.0, src,
-			       r.action == AS_ACT_BAN ? " | temporary ban" : "");
 		}
 	}
 
 	if(r.action == AS_ACT_BAN)
 	{
-		cs_add_violation_acosc(cl, usr, r.ban_sec);
+		cs_add_user_ban(cl, usr, r.ban_sec);
 		add_job(cl, ACTION_CLIENT_KILL, NULL, 0);
 		er->rc = E_DISABLED;
 	}
@@ -819,7 +843,7 @@ static int validate_users(char (*names)[AS_USR_LEN], int n, char *warn, size_t w
 	for(i = 0; i < n; i++)
 		if(names[i][0] && !valid_exception_username(names[i]))
 		{
-			warn_add(warn, wsz, 0, "invalid user name (letters, digits, _ - . @ * ? only)", names[i]);
+			warn_add(warn, wsz, 0, "invalid user name (allowed: letters, digits, _ - . @ * ?)", names[i]);
 			errors++;
 		}
 	return errors;
@@ -871,7 +895,7 @@ static void form_to_text(struct uriparams *params, char (*names)[AS_USR_LEN], in
 
 static const char *state_html(int ban_left, char *buf, size_t sz)
 {
-	if(ban_left > 0) { snprintf(buf, sz, "<B>Banned</B> %d min", (ban_left + 59) / 60); return buf; }
+	if(ban_left > 0) { snprintf(buf, sz, "<B>Banned</B>, %d min left", (ban_left + 59) / 60); return buf; }
 	return "OK";
 }
 
@@ -944,7 +968,7 @@ static char *as_settings_page(struct templatevars *vars, struct uriparams *param
 		else
 		{
 			char *text = malloc(AS_TEXT_MAX);
-			if(!text) { tpl_addMsg(vars, "ERROR: not enough memory to save Anti-Share settings"); }
+			if(!text) { tpl_addMsg(vars, "Not saved: out of memory"); }
 			else
 			{
 				int e;
@@ -956,12 +980,12 @@ static char *as_settings_page(struct templatevars *vars, struct uriparams *param
 					form_to_text(params, names, nnames, cur, text, AS_TEXT_MAX);
 					e = cfg_parse(text, disp, warn, sizeof(warn), 0);
 				}
-				if(e) { tpl_addMsg(vars, "Not saved - fix the problems below"); failed = 1; }
+				if(e) { tpl_addMsg(vars, "Not saved. Fix the problems below."); failed = 1; }
 				else
 				{
 					char path[256];
 					if(write_text_file(cfg_path(path, sizeof(path), AS_CFG_FILE), text) != 0)
-						{ tpl_addMsg(vars, "ERROR: could not write oscam.antishare"); failed = 1; }
+						{ tpl_addMsg(vars, "Not saved: cannot write oscam.antishare"); failed = 1; }
 					else
 					{
 						SAFE_MUTEX_LOCK(&g_lock);
@@ -974,12 +998,12 @@ static char *as_settings_page(struct templatevars *vars, struct uriparams *param
 						{
 							if(disp->tg_token[0] && disp->tg_chat[0])
 							{
-								notify_line(0, AH_SEV_INFO, 1, "Test message from OSCam Anti-Share - Telegram notifications work.");
-								tpl_addMsg(vars, "Saved. Test message queued - the result appears under Telegram below.");
+								notify_line(0, AH_SEV_INFO, 1, "\xE2\x9C\x85 Test message: Telegram works.");
+								tpl_addMsg(vars, "Saved. Test message sent, see the result under Telegram.");
 							}
-							else tpl_addMsg(vars, "Saved, but no test sent: enter a bot token and chat id first.");
+							else tpl_addMsg(vars, "Saved. Enter bot token and chat ID to test Telegram.");
 						}
-						else tpl_addMsg(vars, "Saved. Active now, no restart needed.");
+						else tpl_addMsg(vars, "Saved. Active now.");
 					}
 				}
 				free(text);
@@ -1015,7 +1039,7 @@ static char *as_settings_page(struct templatevars *vars, struct uriparams *param
 		if(failed && last_param(params, "as_tg_chat")) { one_line(params, "as_tg_chat", a, sizeof(a)); tpl_addVar(vars, TPLADD, "AS_TG_CHAT", xml_encode(vars, a)); }
 		else tpl_addVar(vars, TPLADD, "AS_TG_CHAT", xml_encode(vars, disp->tg_chat));
 		pthread_mutex_lock(&n_lock);
-		tpl_addVar(vars, TPLADD, "AS_TG_STATUS", xml_encode(vars, n_status[0] ? n_status : "no message sent since start"));
+		tpl_addVar(vars, TPLADD, "AS_TG_STATUS", xml_encode(vars, n_status[0] ? n_status : "nothing sent yet"));
 		pthread_mutex_unlock(&n_lock);
 	}
 	if(warn[0])
@@ -1084,7 +1108,7 @@ static char *as_hist_page(struct templatevars *vars, struct uriparams *params)
 		const ah_event *e = &rows[i];
 		char rs[1400];
 		fmt_time((time_t)e->last, 1, tm, sizeof(tm));
-		if(e->ban_sec > 0) snprintf(rs, sizeof(rs), "%s (%d min)", xml_encode(vars, e->reason), (e->ban_sec + 59) / 60);
+		if(e->ban_sec > 0) snprintf(rs, sizeof(rs), "%s, %d min", xml_encode(vars, e->reason), (e->ban_sec + 59) / 60);
 		else snprintf(rs, sizeof(rs), "%s", xml_encode(vars, e->reason));
 		tpl_printf(vars, TPLAPPEND, "AS_HISTROWS", "<TR><TD>%s</TD><TD>%s</TD><TD>%s</TD><TD>%s</TD><TD style=\"white-space:normal\">%s</TD></TR>\n",
 		           tm, xml_encode(vars, e->user), type_label[e->type], xml_encode(vars, e->ip_to), rs);
